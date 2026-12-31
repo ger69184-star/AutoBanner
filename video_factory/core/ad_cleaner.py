@@ -74,11 +74,15 @@ def find_loud_segments(
     samples = max(1, round(window * sample_rate))
 
     # Средняя и пиковая громкость по всему файлу
-    probe = run_command(
-        [binary("ffmpeg", cfg), "-hide_banner", "-nostats", "-i", str(video_path),
-         "-vn", "-af", "volumedetect", "-f", "null", "-"],
-        config=cfg,
-    )
+    try:
+        probe = run_command(
+            [binary("ffmpeg", cfg), "-hide_banner", "-nostats", "-i", str(video_path),
+             "-vn", "-af", "volumedetect", "-f", "null", "-"],
+            config=cfg,
+        )
+    except RuntimeError as exc:  # например, в файле нет звуковой дорожки
+        logger.warning("Поиск рекламы по громкости пропущен (%s): %s", video_path, str(exc)[:200])
+        return [], -70.0
     combined = (probe.stderr or "") + (probe.stdout or "")
     mean_db = _parse_db(combined, "mean_volume")
     file_peak_db = _parse_db(combined, "max_volume")
@@ -111,7 +115,7 @@ def find_loud_segments(
         return [], mean_db
 
     pts_re = re.compile(r"pts_time:(-?\d+(?:\.\d+)?)")
-    rms_re = re.compile(r"lavfi\.astats\.Overall\.RMS_level:(-?\d+(?:\.\d+)|-inf|inf)")
+    rms_re = re.compile(r"lavfi\.astats\.Overall\.RMS_level[=:](-?\d+(?:\.\d+)?|-inf|inf)")
     windows: list[tuple[float, float]] = []
     cur_pts: float | None = None
     for line in stats_file.read_text(encoding="utf-8", errors="ignore").splitlines():
@@ -247,7 +251,11 @@ def ocr_candidates(
     if not stop_words:
         return []
 
-    reader = _get_reader(cfg)
+    try:
+        reader = _get_reader(cfg)
+    except RuntimeError as exc:
+        logger.warning("OCR пропущен: %s. Реклама будет искаться только по громкости и Ollama.", exc)
+        return []
     video_path = Path(video_path)
     timestamps: list[tuple[dict[str, Any], float]] = []
     for cand in candidates:
@@ -329,7 +337,11 @@ def confirm_segments(
         if not hit and not overflow:
             continue
         duration = cand["end"] - cand["start"]
-        transcript = _segment_transcript(Path(video_path), cand["start"], duration, cfg)
+        try:
+            transcript = _segment_transcript(Path(video_path), cand["start"], duration, cfg)
+        except RuntimeError as exc:  # нет faster-whisper: решает OCR, не отменяем вырезку целиком
+            logger.warning("Транскрипция отрезка пропущена: %s", str(exc)[:160])
+            transcript = ""
         if transcript:
             logger.info("Whisper %.1f–%.1fс: %s", cand["start"], cand["end"], transcript[:160])
         verdict = is_ad_segment(transcript, cfg) if ai_ok and transcript else False
@@ -370,6 +382,39 @@ def _merge_intervals(intervals: list[tuple[float, float]], duration: float) -> l
     return clean
 
 
+def _keyframe_times(video_path: Path, cfg: dict[str, Any]) -> list[float]:
+    """Таймкоды ключевых кадров. Декодируются только I-кадры (-skip_frame nokey), поэтому быстро.
+
+    ffprobe здесь не используем: в некоторых сборках его нет, а ffmpeg есть всегда.
+    """
+    res = run_command(
+        [binary("ffmpeg", cfg), "-hide_banner", "-nostats", "-skip_frame", "nokey",
+         "-i", str(video_path), "-an", "-vf", "showinfo", "-f", "null", "-"],
+        config=cfg,
+    )
+    text = (res.stderr or "") + (res.stdout or "")
+    return sorted({float(m) for m in re.findall(r"pts_time:(-?\d+(?:\.\d+)?)", text)})
+
+
+def _snap_to_keyframes(
+    intervals: list[tuple[float, float]], keyframes: list[float], duration: float,
+) -> list[tuple[float, float]]:
+    """Расширить рекламные интервалы до ключевых кадров наружу.
+
+    С ``-c copy`` резать можно только по I-кадрам. Если начало рекламы попадает внутрь GOP,
+    куски до следующего ключевого кадра остаются в ролике. Поэтому начало сдвигаем назад
+    к ближайшему I-кадру, конец — вперёд. Цена: до одного GOP сюжета, зато реклама уходит целиком.
+    """
+    if not keyframes:
+        return intervals
+    snapped = []
+    for start, end in intervals:
+        before = [k for k in keyframes if k <= start]
+        after = [k for k in keyframes if k >= end]
+        snapped.append((before[-1] if before else 0.0, after[0] if after else duration))
+    return snapped
+
+
 def splice_video(
     video_path: str | Path,
     remove_intervals: list[tuple[float, float]],
@@ -384,6 +429,13 @@ def splice_video(
     if total <= 0:
         raise ValueError(f"Не удалось определить длительность: {video_path}")
     cuts = _merge_intervals(remove_intervals, total)
+    if cuts and _ad_cfg(cfg).get("keyframe_snap", True):
+        keyframes = _keyframe_times(video_path, cfg)
+        if keyframes:
+            before_len = sum(e - s for s, e in cuts)
+            cuts = _merge_intervals(_snap_to_keyframes(cuts, keyframes, total), total)
+            logger.info("Границы рекламы сдвинуты к ключевым кадрам (%d шт.): +%.2f сек",
+                        len(keyframes), sum(e - s for s, e in cuts) - before_len)
     dest = Path(out_path) if out_path else video_path.with_name(f"{video_path.stem}_clean.mp4")
     dest.parent.mkdir(parents=True, exist_ok=True)
 
@@ -418,7 +470,9 @@ def splice_video(
         part = work_dir / f"part_{idx:03d}.mp4"
         run_command(
             [binary("ffmpeg", cfg), "-y", "-hide_banner", "-loglevel", "error",
-             "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", str(video_path),
+             # -t короче на 60 мс: при -c copy таймкоды смещаются на ~23 мс (задержка B-кадров),
+             # и первый кадр рекламы (pts = end) иначе попадает в кусок
+             "-ss", f"{start:.3f}", "-t", f"{max(0.05, end - start - 0.06):.3f}", "-i", str(video_path),
              "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",
              "-avoid_negative_ts", "make_zero", "-map_metadata", "-1", str(part)],
             config=cfg,
@@ -460,14 +514,18 @@ def clean_ads(
         logger.info("ad_cleaner отключён в config.json")
         return result
 
-    candidates, mean_db = find_loud_segments(video_path, cfg)
-    result.candidates = candidates
-    if not candidates:
-        return result
+    try:
+        candidates, mean_db = find_loud_segments(video_path, cfg)
+        result.candidates = candidates
+        if not candidates:
+            return result
 
-    hits = ocr_candidates(video_path, candidates, cfg)
-    result.ocr_hits = hits
-    confirmed = confirm_segments(video_path, candidates, hits, mean_db, cfg)
+        hits = ocr_candidates(video_path, candidates, cfg)
+        result.ocr_hits = hits
+        confirmed = confirm_segments(video_path, candidates, hits, mean_db, cfg)
+    except Exception as exc:  # noqa: BLE001 — вырезка рекламы не должна останавливать нарезку
+        logger.error("Вырезка рекламы пропущена, исходник без изменений: %s", exc)
+        return result
     if not confirmed:
         logger.info("Рекламных интервалов не подтверждено")
         return result

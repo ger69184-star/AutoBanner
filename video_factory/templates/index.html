@@ -125,6 +125,10 @@
   .doc-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 4px; font-size: 13px; }
   .doc-list li b { display: inline-block; min-width: 52px; }
   .doc-list .ok b { color: #4ade80; } .doc-list .warn b { color: #facc15; } .doc-list .fail b { color: #f87171; }
+  .progress { height: 6px; background: #232836; border-radius: 999px; overflow: hidden; margin-top: 10px; }
+  .progress[hidden] { display: none; }
+  .progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e10600, #ff6b5e); transition: width .4s ease; }
+  :focus-visible { outline: 2px solid #7c9cff; outline-offset: 2px; }
   button.danger { border-color: #7f1d1d; color: #fca5a5; }
   .fin-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .fin-form input { flex: 1 1 320px; }
@@ -141,6 +145,7 @@
   .queue-list { display: grid; gap: 6px; align-content: start; max-height: 60vh; overflow: auto; }
   .queue-list button { text-align: left; }
   .queue-list button.sel { border-color: #e10600; }
+  .queue-list .thumb { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 6px; max-height: 180px; }
   .queue-player video { width: 100%; max-height: 60vh; background: #000; border-radius: 8px; }
   .queue-text { white-space: pre-wrap; font-size: 13px; color: var(--muted); }
   @media (max-width: 720px) { .queue-grid { grid-template-columns: 1fr; } }
@@ -161,10 +166,10 @@
     <h2>Конвейер нарезки</h2>
     <div class="form">
       <label class="field">Ссылка на видео (YouTube и др.)
-        <input type="text" id="source" placeholder="https://www.youtube.com/watch?v=…">
+        <input type="text" id="source" aria-label="Ссылка на видео" placeholder="https://www.youtube.com/watch?v=…">
       </label>
       <label class="field">Или локальный файл
-        <input type="file" id="file" accept="video/*">
+        <input type="file" id="file" aria-label="Локальный видеофайл" accept="video/*">
       </label>
       <div class="wide numbers">
         <label class="field">Длительность клипа, сек
@@ -189,6 +194,7 @@
       <span class="badge-state" id="pipe-state">idle</span>
       <span id="pipe-msg" class="muted">Нарезка не запущена</span>
     </div>
+    <div class="progress" id="pipe-progress" hidden role="progressbar" aria-label="Прогресс нарезки" aria-valuemin="0" aria-valuemax="100"><i id="pipe-bar"></i></div>
     <pre class="log" id="log"></pre>
   </section>
 
@@ -200,7 +206,7 @@
   <section>
     <h2>Финансы и Статистика (TON / FunPay / Реклама)</h2>
     <div class="fin-form">
-      <input type="text" id="fin-text" maxlength="200" placeholder="+15 TON  •  +2500 руб FunPay  •  покупка NFT-подарка  •  -300 руб реклама">
+      <input type="text" id="fin-text" aria-label="Запись о поступлении или расходе" maxlength="200" placeholder="+15 TON  •  +2500 руб FunPay  •  покупка NFT-подарка  •  -300 руб реклама">
       <button class="primary" id="fin-add">Добавить запись</button>
     </div>
     <p class="muted">Знак «+» или слова «продажа/доход» — поступление; «-», «покупка», «оплата» — расход. Без суммы запись сохраняется с нулём и на прибыль не влияет. TON и рубли считаются отдельно (курса нет).</p>
@@ -342,6 +348,20 @@
     $("pipe-state").className = "badge-state " + pipe.state;
     $("pipe-state").textContent = pipe.state;
     $("pipe-msg").textContent = pipe.message || "Нарезка не запущена";
+    // Прогресс берём из сообщения вида «Клип 3/10» или «Момент 2/5»
+    const prog = /(\d+)\/(\d+)/.exec(pipe.message || "");
+    const bar = $("pipe-progress");
+    const busy = pipe.state === "running" || pipe.state === "queued";
+    if (prog && busy && Number(prog[2]) > 0) {
+      const pct = Math.min(100, Math.round((Number(prog[1]) / Number(prog[2])) * 100));
+      $("pipe-bar").style.width = pct + "%";
+      bar.setAttribute("aria-valuenow", String(pct));
+      bar.hidden = false;
+    } else if (pipe.state === "ok") {
+      $("pipe-bar").style.width = "100%"; bar.hidden = false;
+    } else {
+      bar.hidden = true;
+    }
     $("run").disabled = pipe.state === "running" || pipe.state === "queued";
 
     const pKey = JSON.stringify(s.profiles);
@@ -391,7 +411,7 @@
     const btn = ev.target.closest("button[data-act]");
     if (!btn) return;
     const pid = btn.dataset.id;
-    if (btn.dataset.act === "queue") { openQueue(pid); return; }
+    if (btn.dataset.act === "queue") { openQueue(pid, btn); return; }
     const path = btn.dataset.act === "login" ? `/api/profiles/${pid}/login` : `/api/profiles/${pid}/publish`;
     btn.disabled = true;
     try {
@@ -425,9 +445,11 @@
   let qPid = null, qItems = [], qSel = null;
   const qmodal = $("qmodal"), qvideo = $("q-video");
 
+  let qOpener = null;
   function closeQueue() {
     qvideo.pause(); qvideo.removeAttribute("src"); qvideo.load();
     qmodal.hidden = true; qPid = null; qSel = null;
+    if (qOpener) { qOpener.focus(); qOpener = null; }
   }
 
   function selectClip(name) {
@@ -435,6 +457,7 @@
     if (!item) return;
     qSel = name;
     qvideo.src = `/api/profiles/${encodeURIComponent(qPid)}/queue/${encodeURIComponent(name)}/video`;
+    qvideo.poster = item.has_poster ? `/api/profiles/${encodeURIComponent(qPid)}/queue/${encodeURIComponent(name)}/poster` : "";
     $("q-text").textContent = item.text || "(описания нет)";
     $("q-del").disabled = false;
     renderQList();
@@ -445,6 +468,7 @@
     if (!qItems.length) { box.innerHTML = '<span class="muted">Очередь пуста</span>'; return; }
     box.innerHTML = qItems.map((i) => `
       <button class="${i.name === qSel ? "sel" : ""}" data-clip="${esc(i.name)}">
+        ${i.has_poster ? `<img class="thumb" loading="lazy" alt="" src="/api/profiles/${encodeURIComponent(qPid)}/queue/${encodeURIComponent(i.name)}/poster">` : ""}
         <b>${esc(i.name)}</b><span class="muted">${esc(i.created)} · ${i.size_mb} МБ</span>
       </button>`).join("");
   }
@@ -456,12 +480,14 @@
     renderQList();
   }
 
-  async function openQueue(pid) {
+  async function openQueue(pid, opener) {
+    qOpener = opener || null;
     qPid = pid; qSel = null;
     $("q-title").textContent = `Очередь: ${pid}`;
     $("q-text").textContent = "Выберите клип слева";
     $("q-del").disabled = true;
     qmodal.hidden = false;
+    $("q-close").focus();
     try { await loadQueue(); } catch (e) { toast(e.message, true); }
   }
 

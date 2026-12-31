@@ -334,6 +334,7 @@ def list_queue(pid: str) -> dict[str, Any]:
         txt = video.with_suffix(".txt")
         items.append({
             "name": video.name,
+            "has_poster": video.with_suffix(".jpg").is_file(),
             "size_mb": round(video.stat().st_size / 1_048_576, 2),
             "created": datetime.fromtimestamp(video.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
             "text": txt.read_text(encoding="utf-8") if txt.exists() else "",
@@ -347,11 +348,21 @@ def queue_video(pid: str, name: str) -> FileResponse:
     return FileResponse(video, media_type="video/mp4")
 
 
+@app.get("/api/profiles/{pid}/queue/{name}/poster")
+def queue_poster(pid: str, name: str) -> FileResponse:
+    video, _ = _queue_clip(pid, name)
+    poster = video.with_suffix(".jpg")
+    if not poster.is_file():
+        raise HTTPException(404, "Постер не создан")
+    return FileResponse(poster, media_type="image/jpeg")
+
+
 @app.delete("/api/profiles/{pid}/queue/{name}")
 def delete_queue_clip(pid: str, name: str) -> dict[str, Any]:
     video, txt = _queue_clip(pid, name)
     video.unlink(missing_ok=True)
     txt.unlink(missing_ok=True)
+    video.with_suffix(".jpg").unlink(missing_ok=True)
     logger.info("[%s] Клип удалён из очереди: %s", pid, name)
     return {"deleted": name}
 

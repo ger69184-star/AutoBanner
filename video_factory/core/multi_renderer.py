@@ -93,6 +93,21 @@ def _is_usable_video(path: Path, config: dict[str, Any]) -> bool:
     return info.get("duration", 0) > 0 and info.get("width", 0) > 0
 
 
+def make_poster(video: Path, out_jpg: Path, *, at_sec: float = 1.0, config: dict[str, Any] | None = None) -> bool:
+    """Кадр-превью (JPG, 360 px по ширине) для карточки в очереди. Ошибка не прерывает рендер."""
+    cfg = config or load_config()
+    try:
+        run_command(
+            [binary("ffmpeg", cfg), "-y", "-hide_banner", "-loglevel", "error",
+             "-ss", f"{at_sec:.2f}", "-i", str(video), "-frames:v", "1",
+             "-vf", "scale=360:-2", "-q:v", "4", str(out_jpg)],
+            config=cfg,
+        )
+        return out_jpg.is_file()
+    except Exception as exc:  # noqa: BLE001 — превью не должно ломать ролик
+        logger.warning("Постер не создан для %s: %s", video.name, exc)
+        return False
+
 def _is_usable_audio(path: Path, config: dict[str, Any]) -> bool:
     try:
         info = probe_media(path, config)
@@ -486,6 +501,7 @@ class MultiRenderer:
             tags_str = str(tags).strip()
         description = f"{title}\n\n{tags_str}\n".strip() + "\n"
         out_txt.write_text(description, encoding="utf-8")
+        make_poster(out_mp4, out_mp4.with_suffix(".jpg"), at_sec=min(1.0, max(0.0, length / 3)), config=self.config)
         logger.info("Рендер %s [%s]: speed=%.2fx zoom=%.2f rotate=%.1f° bg=%s dur=%.1fс sub=%s",
                     profile["id"], encoder, params["speed"], params["zoom"], params["rotation_deg"],
                     bg_path.name if bg_path else "black", length,

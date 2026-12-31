@@ -159,6 +159,9 @@ def _publish_next_locked(profile_id: str, config: dict[str, Any] | None) -> dict
         _move_to_uploaded(video, dest_dir)
         if txt.is_file():
             _move_to_uploaded(txt, dest_dir)
+        poster = video.with_suffix(".jpg")
+        if poster.is_file():
+            _move_to_uploaded(poster, dest_dir)
         logger.info("[%s] Опубликовано и перенесено в uploaded/: %s", profile_id, video.name)
     else:
         logger.warning("[%s] Ни одна площадка не подтвердила публикацию — ролик остался в очереди",
