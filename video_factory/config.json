@@ -155,6 +155,15 @@
     "tiktok_url": "https://www.tiktok.com",
     "save_debug_screenshots": false
   },
+  "proxy_guard": {
+    "enabled": true,
+    "timeout_ms": 10000,
+    "check_url": "https://api.ipify.org?format=json",
+    "geo_url": "http://ip-api.com/json/{ip}?fields=status,countryCode,query",
+    "block_countries": [
+      "RU"
+    ]
+  },
   "vk": {
     "api_base": "https://api.vk.com/method",
     "api_version": "5.199",
@@ -204,7 +213,11 @@
         "morning": "08:00-10:00",
         "day": "13:00-15:00",
         "evening": "19:00-22:00"
-      }
+      },
+      "auto_comment": [
+        "Название фильма и продолжение уже в профиле 👇",
+        "Кто угадал фильм? Ответ в шапке канала 🎬"
+      ]
     },
     {
       "id": "acc_2",
@@ -243,7 +256,11 @@
         "morning": "08:00-10:00",
         "day": "13:00-15:00",
         "evening": "19:00-22:00"
-      }
+      },
+      "auto_comment": [
+        "Название фильма и продолжение уже в профиле 👇",
+        "Кто угадал фильм? Ответ в шапке канала 🎬"
+      ]
     },
     {
       "id": "acc_3",
@@ -282,7 +299,11 @@
         "morning": "08:00-10:00",
         "day": "13:00-15:00",
         "evening": "19:00-22:00"
-      }
+      },
+      "auto_comment": [
+        "Название фильма и продолжение уже в профиле 👇",
+        "Кто угадал фильм? Ответ в шапке канала 🎬"
+      ]
     }
   ],
   "smart_cutter": {

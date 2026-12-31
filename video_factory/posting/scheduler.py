@@ -131,6 +131,7 @@ def _publish_next_locked(profile_id: str, config: dict[str, Any] | None) -> dict
 
                 results["vk"] = upload_to_vk_clips(
                     vk_cfg["access_token"], vk_cfg.get("group_id"), video, caption, cfg,
+                    auto_comments=prof.get("auto_comment") or None,
                 )
             except Exception as exc:  # noqa: BLE001
                 logger.error("[%s] VK: непредвиденная ошибка: %s", profile_id, exc)

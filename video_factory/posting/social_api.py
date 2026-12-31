@@ -8,6 +8,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import random
+
 import requests
 
 from core import load_config, logger
@@ -27,14 +29,67 @@ def _raise_for_status(resp: requests.Response, context: str) -> None:
         raise RuntimeError(f"{context}: HTTP {resp.status_code} — {resp.text[:500]}")
 
 
+def leave_vk_auto_comment(
+    vk_token: str,
+    owner_id: int | str | None,
+    video_id: int | str | None,
+    variants: list[str],
+    config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Оставить случайный комментарий под роликом VK через video.createComment.
+
+    Не бросает исключений: комментарий не должен отменять уже сделанную публикацию.
+    """
+    texts = [str(v).strip() for v in variants if str(v).strip()]
+    if not texts:
+        return {"skipped": True, "reason": "auto_comment пуст"}
+    if owner_id in (None, "") or video_id in (None, ""):
+        return {"ok": False, "error": "VK не вернул owner_id/video_id для комментария"}
+    cfg = config or load_config()
+    vk_cfg = cfg.get("vk", {})
+    api_base = str(vk_cfg.get("api_base", "https://api.vk.com/method")).rstrip("/")
+    timeout = int(vk_cfg.get("timeout", 120))
+    text = random.choice(texts)
+    session = _direct_session(timeout)
+    try:
+        resp = session.post(
+            f"{api_base}/video.createComment",
+            data={
+                "access_token": vk_token,
+                "v": vk_cfg.get("api_version", "5.199"),
+                "owner_id": int(owner_id),
+                "video_id": int(video_id),
+                "message": text,
+            },
+            timeout=timeout,
+        )
+        _raise_for_status(resp, "VK video.createComment")
+        payload = resp.json()
+        if "error" in payload:
+            err = payload["error"]
+            raise RuntimeError(f"VK API error {err.get('error_code')}: {err.get('error_msg')}")
+        logger.info("VK: автокомментарий оставлен под видео %s_%s", owner_id, video_id)
+        return {"ok": True, "text": text, "comment_id": (payload.get("response") or {}).get("comment_id")}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("VK: автокомментарий не оставлен: %s", exc)
+        return {"ok": False, "text": text, "error": str(exc)}
+    finally:
+        session.close()
+
+
 def upload_to_vk_clips(
     vk_token: str | None,
     vk_group_id: int | str | None,
     video_path: str | Path,
     caption: str,
     config: dict[str, Any] | None = None,
+    *,
+    auto_comments: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Загрузить вертикальное видео в VK Клипы через video.save (is_short=1, wallpost=1)."""
+    """Загрузить вертикальное видео в VK Клипы через video.save (is_short=1, wallpost=1).
+
+    Если передан ``auto_comments`` — после успешной загрузки оставляется случайный комментарий.
+    """
     result: dict[str, Any] = {"ok": False, "platform": "vk"}
     if not vk_token:
         return {**result, "skipped": True, "reason": "не указан vk_token"}
@@ -87,13 +142,18 @@ def upload_to_vk_clips(
                 if isinstance(uploaded, dict) and not uploaded.get("error"):
                     inner = uploaded.get("response") if isinstance(uploaded.get("response"), dict) else uploaded
                     logger.info("Загружено в VK Клипы: %s (video_id=%s)", video.name, inner.get("video_id"))
-                    return {
+                    out: dict[str, Any] = {
                         "ok": True,
                         "platform": "vk",
                         "video": str(video),
                         "video_id": inner.get("video_id") or data.get("video_id"),
                         "owner_id": inner.get("owner_id") or data.get("owner_id"),
                     }
+                    if auto_comments:
+                        out["comment"] = leave_vk_auto_comment(
+                            vk_token, out["owner_id"], out["video_id"], auto_comments, cfg,
+                        )
+                    return out
                 last_err = RuntimeError(f"VK upload вернул ошибку: {str(uploaded)[:400]}")
             except (ValueError, RuntimeError, requests.RequestException) as exc:
                 last_err = exc
@@ -170,4 +230,4 @@ def upload_to_rutube(
         session.close()
 
 
-__all__ = ["upload_to_rutube", "upload_to_vk_clips"]
+__all__ = ["leave_vk_auto_comment", "upload_to_rutube", "upload_to_vk_clips"]
