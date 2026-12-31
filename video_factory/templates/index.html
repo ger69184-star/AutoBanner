@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoBanner — панель управления</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #131824; --panel2: #1a2030; --line: #252d40;
+    --text: #e7ebf3; --muted: #8a94a8; --accent: #7c9cff;
+    --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header.top {
+    position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 12px;
+    align-items: center; justify-content: space-between;
+    padding: 14px 24px; background: rgba(11,14,20,.92); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { font-weight: 700; letter-spacing: .3px; font-size: 16px; }
+  .brand span { color: var(--accent); }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px;
+    border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 13px;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+  .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.idle { background: var(--muted); box-shadow: none; }
+  main { padding: 20px 24px 48px; max-width: 1280px; margin: 0 auto; display: grid; gap: 20px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .form { display: grid; gap: 12px; grid-template-columns: 2fr 1.4fr; }
+  .form .wide { grid-column: 1 / -1; }
+  label.field { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+  input[type=text], input[type=number] {
+    width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--text); font: inherit; outline: none;
+  }
+  input:focus { border-color: var(--accent); }
+  input[type=file] { color: var(--muted); font-size: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
+  .check { display: inline-flex; align-items: center; gap: 8px; color: var(--text); }
+  .check input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .numbers { display: flex; gap: 12px; flex-wrap: wrap; }
+  .mode { display: flex; gap: 12px; flex-wrap: wrap; }
+  .mode-opt { flex: 1 1 260px; display: flex; gap: 10px; align-items: flex-start; padding: 12px;
+    border: 1px solid var(--border, #2a2f3a); border-radius: 10px; cursor: pointer; }
+  .mode-opt:has(input:checked) { border-color: #e10600; }
+  .mode-opt span { display: flex; flex-direction: column; gap: 4px; }
+  .mode-opt small { color: var(--muted, #8b93a7); }
+  .numbers label.field { width: 170px; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 10px; padding: 10px 14px;
+    border: 1px solid var(--line); background: var(--panel2); color: var(--text);
+    transition: background .15s, border-color .15s, opacity .15s;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0b0e14; font-weight: 600; }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  .status-line { margin-top: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .badge-state { padding: 3px 9px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); }
+  .badge-state.running, .badge-state.queued { color: var(--warn); border-color: var(--warn); }
+  .badge-state.ok { color: var(--ok); border-color: var(--ok); }
+  .badge-state.error { color: var(--bad); border-color: var(--bad); }
+  pre.log {
+    margin: 12px 0 0; height: 260px; overflow: auto; padding: 12px; border-radius: 10px;
+    background: #090c12; border: 1px solid var(--line); font: 12px/1.5 ui-monospace, Consolas, monospace; color: #c3cbdb;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .lvl-WARNING { color: var(--warn); } .lvl-ERROR { color: var(--bad); } .lvl-INFO { color: #c3cbdb; } .ts { color: var(--muted); }
+  .profiles { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+  .card {
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 16px;
+    display: grid; gap: 12px; align-content: start;
+  }
+  .card.off { opacity: .6; }
+  .card header { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+  .card h3 { margin: 0; font-size: 16px; }
+  .switch { position: relative; width: 46px; height: 26px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span {
+    position: absolute; inset: 0; border-radius: 999px; background: #2a3248; cursor: pointer; transition: background .2s;
+  }
+  .switch span::after {
+    content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%;
+    background: #fff; transition: transform .2s;
+  }
+  .switch input:checked + span { background: var(--ok); }
+  .switch input:checked + span::after { transform: translateX(20px); }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { font-size: 12px; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--line); color: var(--muted); }
+  .tag.yes { color: var(--ok); border-color: rgba(52,211,153,.4); }
+  .tag.no { color: var(--bad); border-color: rgba(248,113,113,.35); }
+  .counters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .counters div { background: var(--panel); border-radius: 10px; padding: 10px; text-align: center; }
+  .counters b { display: block; font-size: 22px; }
+  .counters span { font-size: 12px; color: var(--muted); }
+  .next { font-size: 13px; color: var(--muted); }
+  .next b { color: var(--text); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 4px 9px; border-radius: 8px; background: rgba(124,156,255,.14); color: var(--accent); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chip.done { background: var(--panel); color: var(--muted); text-decoration: line-through; }
+  .actions { display: grid; gap: 8px; }
+  .taskline { font-size: 12px; color: var(--muted); min-height: 16px; }
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; max-width: 360px; padding: 12px 16px; border-radius: 12px;
+    background: var(--panel2); border: 1px solid var(--accent); box-shadow: 0 10px 30px rgba(0,0,0,.4);
+    opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: none; }
+  .toast.err { border-color: var(--bad); }
+  @media (max-width: 720px) {
+    header.top { padding: 12px 14px; }
+    main { padding: 14px; }
+    .form { grid-template-columns: 1fr; }
+    .numbers label.field { width: 100%; }
+  }
+  .doc-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 4px; font-size: 13px; }
+  .doc-list li b { display: inline-block; min-width: 52px; }
+  .doc-list .ok b { color: #4ade80; } .doc-list .warn b { color: #facc15; } .doc-list .fail b { color: #f87171; }
+  button.danger { border-color: #7f1d1d; color: #fca5a5; }
+  .fin-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .fin-form input { flex: 1 1 320px; }
+  .fin-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+  .fin-table th, .fin-table td { padding: 6px 8px; border-bottom: 1px solid #262b36; text-align: left; }
+  .fin-table .pos { color: #4ade80; } .fin-table .neg { color: #f87171; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: flex; align-items: center;
+    justify-content: center; z-index: 50; padding: 16px; }
+  .modal[hidden] { display: none; }
+  .modal-box { background: #161a22; border: 1px solid #2a2f3a; border-radius: 12px; width: min(960px, 100%);
+    max-height: 92vh; overflow: auto; padding: 16px; display: grid; gap: 12px; }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .queue-grid { display: grid; grid-template-columns: minmax(200px, 320px) 1fr; gap: 12px; }
+  .queue-list { display: grid; gap: 6px; align-content: start; max-height: 60vh; overflow: auto; }
+  .queue-list button { text-align: left; }
+  .queue-list button.sel { border-color: #e10600; }
+  .queue-player video { width: 100%; max-height: 60vh; background: #000; border-radius: 8px; }
+  .queue-text { white-space: pre-wrap; font-size: 13px; color: var(--muted); }
+  @media (max-width: 720px) { .queue-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Auto<span>Banner</span> · панель</div>
+  <div class="pills">
+    <div class="pill"><i class="dot" id="dot-ollama"></i><span id="txt-ollama">Ollama: проверка…</span></div>
+    <div class="pill"><i class="dot" id="dot-sched"></i><span id="txt-sched">Планировщик: проверка…</span></div>
+    <div class="pill muted" id="clock">—</div>
+  </div>
+</header>
+
+<main>
+  <section>
+    <h2>Конвейер нарезки</h2>
+    <div class="form">
+      <label class="field">Ссылка на видео (YouTube и др.)
+        <input type="text" id="source" placeholder="https://www.youtube.com/watch?v=…">
+      </label>
+      <label class="field">Или локальный файл
+        <input type="file" id="file" accept="video/*">
+      </label>
+      <div class="wide numbers">
+        <label class="field">Длительность клипа, сек
+          <input type="number" id="clip" value="55" min="15" max="60">
+        </label>
+        <label class="field">Лимит клипов (0 = весь фильм)
+          <input type="number" id="limit" value="0" min="0" max="500">
+        </label>
+      </div>
+      <div class="wide mode" role="radiogroup" aria-label="Режим нарезки">
+        <label class="mode-opt"><input type="radio" name="mode" value="sequential" checked>
+          <span><b>Подряд (по 55 сек)</b><small>Весь фильм по порядку, границы по паузам речи</small></span></label>
+        <label class="mode-opt"><input type="radio" name="mode" value="smart">
+          <span><b>Умный поиск (ИИ-Режиссер)</b><small>Только самые сильные моменты, отбор через Ollama</small></span></label>
+      </div>
+      <div class="wide row">
+        <label class="check"><input type="checkbox" id="clean" checked> Вырезать рекламу (ad_cleaner + Ollama)</label>
+        <button class="primary" id="run">Запустить нарезку</button>
+      </div>
+    </div>
+    <div class="status-line">
+      <span class="badge-state" id="pipe-state">idle</span>
+      <span id="pipe-msg" class="muted">Нарезка не запущена</span>
+    </div>
+    <pre class="log" id="log"></pre>
+  </section>
+
+  <section>
+    <h2>Профили и автопостинг</h2>
+    <div class="profiles" id="profiles"><span class="muted">Загрузка профилей…</span></div>
+  </section>
+
+  <section>
+    <h2>Финансы и Статистика (TON / FunPay / Реклама)</h2>
+    <div class="fin-form">
+      <input type="text" id="fin-text" maxlength="200" placeholder="+15 TON  •  +2500 руб FunPay  •  покупка NFT-подарка  •  -300 руб реклама">
+      <button class="primary" id="fin-add">Добавить запись</button>
+    </div>
+    <p class="muted">Знак «+» или слова «продажа/доход» — поступление; «-», «покупка», «оплата» — расход. Без суммы запись сохраняется с нулём и на прибыль не влияет. TON и рубли считаются отдельно (курса нет).</p>
+    <div id="fin-summary"><span class="muted">Загрузка…</span></div>
+    <div id="fin-entries"></div>
+  </section>
+
+  <section>
+    <h2>Проверка окружения</h2>
+    <div class="row"><button id="doc-run">Проверить окружение</button><span class="muted" id="doc-sum">Не запускалась</span></div>
+    <ul class="doc-list" id="doc-list"></ul>
+  </section>
+</main>
+
+<div class="modal" id="qmodal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="q-title">
+    <div class="modal-head">
+      <h3 id="q-title">Очередь</h3>
+      <button id="q-close">Закрыть</button>
+    </div>
+    <div class="queue-grid">
+      <div class="queue-list" id="q-list"></div>
+      <div>
+        <div class="queue-player"><video id="q-video" controls preload="metadata"></video></div>
+        <pre class="queue-text" id="q-text">Выберите клип слева</pre>
+        <div class="row"><button class="danger" id="q-del" disabled>Удалить клип</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const POLL_MS = 2000;
+  let lastProfiles = "", lastLogs = "";
+
+  function toast(msg, isErr = false) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.className = "toast show" + (isErr ? " err" : "");
+    clearTimeout(toast._h);
+    toast._h = setTimeout(() => (t.className = "toast"), 3500);
+  }
+
+  async function api(path, method = "GET", body) {
+    const opts = { method, headers: {} };
+    if (body !== undefined) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    const r = await fetch(path, opts);
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg).join("; ") : data.detail;
+      throw new Error(detail || `HTTP ${r.status}`);
+    }
+    return data;
+  }
+
+  function setPill(dotId, txtId, state, text) {
+    $(dotId).className = "dot " + (state === "on" ? "on" : state === "idle" ? "idle" : "");
+    $(txtId).textContent = text;
+  }
+
+  function taskText(task, label) {
+    if (!task || task.state === "idle") return "";
+    const cls = task.state;
+    return `<div><span class="badge-state ${esc(cls)}">${esc(label)}: ${esc(cls)}</span> ${esc(task.message)}</div>`;
+  }
+
+  function tag(ok, text) {
+    return `<span class="tag ${ok ? "yes" : "no"}">${ok ? "✓" : "✗"} ${esc(text)}</span>`;
+  }
+
+  function profileCard(p) {
+    const today = p.today.length
+      ? p.today.map((x) => `<span class="chip ${x.done ? "done" : ""}">${esc(x.time)}</span>`).join("")
+      : `<span class="muted">на сегодня постов нет</span>`;
+    const rutubeTitle = p.rutube_url_set ? "" : " (нет rutube.public_base_url)";
+    return `
+    <article class="card ${p.enabled ? "" : "off"}">
+      <header>
+        <div>
+          <h3>${esc(p.name)}</h3>
+          <span class="muted">${esc(p.id)}${p.proxy ? " · прокси профиля" : ""}</span>
+        </div>
+        <label class="switch" title="Автопостинг профиля (profiles[].enabled)">
+          <input type="checkbox" data-autopost="${esc(p.id)}" ${p.enabled ? "checked" : ""}>
+          <span></span>
+        </label>
+      </header>
+      <div class="badges">
+        ${tag(p.session, "TikTok сессия")}
+        ${tag(p.vk, "VK API")}
+        ${tag(p.rutube && p.rutube_url_set, "Rutube API" + rutubeTitle)}
+      </div>
+      <div class="counters">
+        <div><b>${p.queue}</b><span>в очереди</span></div>
+        <div><b>${p.uploaded}</b><span>в архиве</span></div>
+      </div>
+      <div class="next">Следующая публикация: <b>${esc(p.next_run || "—")}</b></div>
+      <div>
+        <div class="muted" style="margin-bottom:6px">Сегодня:</div>
+        <div class="chips">${today}</div>
+      </div>
+      <div class="actions">
+        <button data-act="login" data-id="${esc(p.id)}" ${p.tasks.login.state === "running" || p.tasks.login.state === "queued" ? "disabled" : ""}>Войти в TikTok (Сохранить куки)</button>
+        <button class="primary" data-act="publish" data-id="${esc(p.id)}" ${p.tasks.publish.state === "running" || p.tasks.publish.state === "queued" ? "disabled" : ""}>Выгрузить 1 ролик сейчас</button>
+        <button data-act="queue" data-id="${esc(p.id)}">Посмотреть очередь</button>
+      </div>
+      <div class="taskline">${taskText(p.tasks.login, "Вход")}${taskText(p.tasks.publish, "Выгрузка")}</div>
+    </article>`;
+  }
+
+  function renderLogs(logs) {
+    const key = JSON.stringify(logs);
+    if (key === lastLogs) return;
+    lastLogs = key;
+    const box = $("log");
+    const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+    box.innerHTML = logs.map((l) =>
+      `<div><span class="ts">${esc(l.time)}</span> <span class="lvl-${esc(l.level)}">${esc(l.msg)}</span></div>`
+    ).join("") || `<span class="muted">Логов пока нет</span>`;
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  }
+
+  function render(s) {
+    $("clock").textContent = s.time + (s.timezone ? ` · ${s.timezone}` : "");
+    setPill("dot-ollama", "txt-ollama", s.ollama.online ? "on" : "off",
+      s.ollama.online ? "Ollama: подключена" : (s.ollama.enabled ? "Ollama: недоступна (localhost:11434)" : "Ollama: отключена в config"));
+    setPill("dot-sched", "txt-sched", s.scheduler.running ? "on" : "off",
+      s.scheduler.running ? `Планировщик работает · задач: ${s.scheduler.jobs}` : "Планировщик остановлен");
+
+    const pipe = s.pipeline;
+    $("pipe-state").className = "badge-state " + pipe.state;
+    $("pipe-state").textContent = pipe.state;
+    $("pipe-msg").textContent = pipe.message || "Нарезка не запущена";
+    $("run").disabled = pipe.state === "running" || pipe.state === "queued";
+
+    const pKey = JSON.stringify(s.profiles);
+    if (pKey !== lastProfiles) {
+      lastProfiles = pKey;
+      $("profiles").innerHTML = s.profiles.map(profileCard).join("") || `<span class="muted">Профили не настроены</span>`;
+    }
+    renderLogs(s.logs);
+  }
+
+  async function refresh() {
+    try { render(await api("/api/status")); }
+    catch (e) { $("txt-sched").textContent = "Нет связи с сервером"; }
+  }
+
+  async function startPipeline() {
+    const btn = $("run");
+    btn.disabled = true;
+    try {
+      let source = $("source").value.trim();
+      const file = $("file").files[0];
+      if (file) {
+        const fd = new FormData();
+        fd.append("file", file);
+        const r = await fetch("/api/upload", { method: "POST", body: fd });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.detail || "Не удалось загрузить файл");
+        source = data.path;
+      }
+      if (!source) throw new Error("Укажите ссылку или выберите видеофайл");
+      await api("/api/pipeline", "POST", {
+        source,
+        clean: $("clean").checked,
+        clip_seconds: parseInt($("clip").value, 10) || 55,
+        limit: parseInt($("limit").value, 10) || 0,
+        mode: document.querySelector('input[name="mode"]:checked')?.value || "sequential",
+      });
+      toast("Нарезка запущена в фоне");
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      refresh();
+    }
+  }
+
+  document.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-act]");
+    if (!btn) return;
+    const pid = btn.dataset.id;
+    if (btn.dataset.act === "queue") { openQueue(pid); return; }
+    const path = btn.dataset.act === "login" ? `/api/profiles/${pid}/login` : `/api/profiles/${pid}/publish`;
+    btn.disabled = true;
+    try {
+      await api(path, "POST");
+      toast(btn.dataset.act === "login"
+        ? "Откроется браузер: войдите в TikTok (сессия сохранится сама или нажмите Enter в консоли)"
+        : "Выгрузка поставлена в очередь");
+    } catch (e) { toast(e.message, true); }
+    finally { refresh(); }
+  });
+
+  document.addEventListener("change", async (ev) => {
+    const input = ev.target.closest("input[data-autopost]");
+    if (!input) return;
+    const pid = input.dataset.autopost;
+    input.disabled = true;
+    try {
+      await api(`/api/profiles/${pid}/autopost`, "POST", { enabled: input.checked });
+      toast(`Автопостинг ${pid}: ${input.checked ? "включён" : "выключен"}`);
+    } catch (e) {
+      input.checked = !input.checked;
+      toast(e.message, true);
+    } finally {
+      input.disabled = false;
+      lastProfiles = "";
+      refresh();
+    }
+  });
+
+  // ---------- очередь (модальное окно) ----------
+  let qPid = null, qItems = [], qSel = null;
+  const qmodal = $("qmodal"), qvideo = $("q-video");
+
+  function closeQueue() {
+    qvideo.pause(); qvideo.removeAttribute("src"); qvideo.load();
+    qmodal.hidden = true; qPid = null; qSel = null;
+  }
+
+  function selectClip(name) {
+    const item = qItems.find((i) => i.name === name);
+    if (!item) return;
+    qSel = name;
+    qvideo.src = `/api/profiles/${encodeURIComponent(qPid)}/queue/${encodeURIComponent(name)}/video`;
+    $("q-text").textContent = item.text || "(описания нет)";
+    $("q-del").disabled = false;
+    renderQList();
+  }
+
+  function renderQList() {
+    const box = $("q-list");
+    if (!qItems.length) { box.innerHTML = '<span class="muted">Очередь пуста</span>'; return; }
+    box.innerHTML = qItems.map((i) => `
+      <button class="${i.name === qSel ? "sel" : ""}" data-clip="${esc(i.name)}">
+        <b>${esc(i.name)}</b><span class="muted">${esc(i.created)} · ${i.size_mb} МБ</span>
+      </button>`).join("");
+  }
+
+  async function loadQueue() {
+    const data = await api(`/api/profiles/${encodeURIComponent(qPid)}/queue`);
+    qItems = data.items;
+    if (qSel && !qItems.some((i) => i.name === qSel)) { qSel = null; qvideo.removeAttribute("src"); qvideo.load(); $("q-text").textContent = "Выберите клип слева"; $("q-del").disabled = true; }
+    renderQList();
+  }
+
+  async function openQueue(pid) {
+    qPid = pid; qSel = null;
+    $("q-title").textContent = `Очередь: ${pid}`;
+    $("q-text").textContent = "Выберите клип слева";
+    $("q-del").disabled = true;
+    qmodal.hidden = false;
+    try { await loadQueue(); } catch (e) { toast(e.message, true); }
+  }
+
+  $("q-close").addEventListener("click", closeQueue);
+  qmodal.addEventListener("click", (ev) => { if (ev.target === qmodal) closeQueue(); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !qmodal.hidden) closeQueue(); });
+  $("q-list").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-clip]");
+    if (b) selectClip(b.dataset.clip);
+  });
+  $("q-del").addEventListener("click", async () => {
+    if (!qSel || !confirm(`Удалить клип ${qSel} из очереди?`)) return;
+    try {
+      await api(`/api/profiles/${encodeURIComponent(qPid)}/queue/${encodeURIComponent(qSel)}`, "DELETE");
+      toast("Клип удалён");
+      qSel = null; qvideo.removeAttribute("src"); qvideo.load();
+      $("q-text").textContent = "Выберите клип слева"; $("q-del").disabled = true;
+      await loadQueue();
+      lastProfiles = "";
+    } catch (e) { toast(e.message, true); }
+  });
+
+  // ---------- финансы ----------
+  let lastStats = "";
+  const money = (n, cur) => `${Number(n).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ${esc(cur)}`;
+
+  async function loadStats() {
+    const data = await api("/api/stats");
+    const key = JSON.stringify(data);
+    if (key === lastStats) return;
+    lastStats = key;
+    $("fin-summary").innerHTML = data.summary.length
+      ? `<table class="fin-table"><thead><tr><th>Месяц</th><th>Валюта</th><th>Поступления</th><th>Расходы</th><th>Чистая прибыль</th></tr></thead><tbody>${
+          data.summary.map((r) => `<tr><td>${esc(r.month)}</td><td>${esc(r.currency)}</td><td>${money(r.income, r.currency)}</td><td>${money(r.expense, r.currency)}</td><td class="${r.net >= 0 ? "pos" : "neg"}"><b>${money(r.net, r.currency)}</b></td></tr>`).join("")
+        }</tbody></table>`
+      : '<span class="muted">Записей пока нет</span>';
+    $("fin-entries").innerHTML = data.entries.length
+      ? `<table class="fin-table"><tbody>${data.entries.slice(0, 30).map((e) => `
+          <tr><td>${esc(e.date)}</td><td class="${e.type === "income" ? "pos" : "neg"}">${e.type === "income" ? "+" : "−"}${money(e.amount, e.currency)}</td><td>${esc(e.source)}</td><td class="muted">${esc(e.note)}${e.no_amount ? " · без суммы" : ""}</td>
+          <td><button data-fin-del="${esc(e.id)}">✕</button></td></tr>`).join("")}</tbody></table>`
+      : "";
+  }
+
+  $("fin-add").addEventListener("click", async () => {
+    const input = $("fin-text");
+    const text = input.value.trim();
+    if (!text) { toast("Введите запись", true); return; }
+    try {
+      await api("/api/stats", "POST", { text });
+      input.value = "";
+      toast("Запись добавлена");
+      lastStats = ""; await loadStats();
+    } catch (e) { toast(e.message, true); }
+  });
+  $("fin-text").addEventListener("keydown", (ev) => { if (ev.key === "Enter") $("fin-add").click(); });
+  $("fin-entries").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("button[data-fin-del]");
+    if (!b || !confirm("Удалить запись?")) return;
+    try { await api(`/api/stats/${encodeURIComponent(b.dataset.finDel)}`, "DELETE"); lastStats = ""; await loadStats(); }
+    catch (e) { toast(e.message, true); }
+  });
+
+  // ---------- проверка окружения ----------
+  const DOC_LABEL = { ok: "OK", warn: "WARN", fail: "FAIL" };
+  $("doc-run").addEventListener("click", async () => {
+    const btn = $("doc-run");
+    btn.disabled = true; $("doc-sum").textContent = "Проверяем…";
+    try {
+      const d = await api("/api/doctor");
+      $("doc-sum").textContent = d.ok ? `Готово к работе: предупреждений ${d.counts.warn}` : `Есть ошибки: ${d.counts.fail}`;
+      $("doc-list").innerHTML = d.checks.map((c) =>
+        `<li class="${c.level}"><b>${DOC_LABEL[c.level]}</b> ${esc(c.name)} — <span class="muted">${esc(c.detail)}</span></li>`).join("");
+    } catch (e) { toast(e.message, true); $("doc-sum").textContent = "Не удалось проверить"; }
+    finally { btn.disabled = false; }
+  });
+
+  $("run").addEventListener("click", startPipeline);
+  refresh();
+  loadStats().catch(() => {});
+  setInterval(refresh, POLL_MS);
+  setInterval(() => loadStats().catch(() => {}), POLL_MS);
+})();
+</script>
+</body>
+</html>
