@@ -107,7 +107,8 @@
           "brightness": -0.01
         }
       }
-    }
+    },
+    "smart_crop": true
   },
   "captions_fallback": {
     "titles": [

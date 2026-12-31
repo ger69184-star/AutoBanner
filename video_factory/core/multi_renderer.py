@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from core import binary, load_config, logger, probe_media, resolve_path, run_command
+from core.face_crop import crop_filter, focus_x
 from core.overlays import build_hook_ass
 
 VIDEO_EXTS = ("*.mp4", "*.mov", "*.mkv", "*.webm", "*.m4v")
@@ -134,6 +135,22 @@ class MultiRenderer:
         self.render_cfg = self.cfg.get("render", {})
         self.work_dir = resolve_path(self.cfg.get("downloader", {}).get("work_dir", "work"))
         self._gpu_failed = False
+        self._focus_cache: dict[str, float | None] = {}
+
+    def _clip_focus(self, clip: str | Path) -> float | None:
+        """Фокус по лицам для клипа (считается один раз на клип). None — центральный кроп."""
+        if not self.render_cfg.get("smart_crop"):
+            return None
+        key = str(clip)
+        if key not in self._focus_cache:
+            try:
+                self._focus_cache[key] = focus_x(
+                    clip, self.config, target_ar=self.width / self.top_height,
+                )
+            except Exception as exc:  # noqa: BLE001 — детектор не должен ломать рендер
+                logger.warning("Умный кроп пропущен: %s", exc)
+                self._focus_cache[key] = None
+        return self._focus_cache[key]
 
     @property
     def width(self) -> int:
@@ -247,8 +264,12 @@ class MultiRenderer:
         audio_input: int,
         hook_name: str | None = None,
         music_input: int | None = None,
+        focus: float | None = None,
     ) -> tuple[str, str]:
-        """filter_complex одного варианта. Все .ass передаются только по имени файла."""
+        """filter_complex одного варианта. Все .ass передаются только по имени файла.
+
+        ``focus`` (0..1) — горизонтальный центр лиц: окно кропа смещается к нему.
+        """
         w, top_h, bottom_h = self.width, self.top_height, self.bottom_height
         fps = int(self.render_cfg.get("fps", 30))
         speed, zoom, angle = params["speed"], params["zoom"], params["rotation_deg"]
@@ -265,6 +286,10 @@ class MultiRenderer:
         top_filters = [
             f"trim=duration={src_duration:.3f}",
             "setpts=PTS-STARTPTS",
+        ]
+        if focus is not None:
+            top_filters.append(crop_filter(focus, w / top_h))
+        top_filters += [
             f"scale={zw}:{zh}:force_original_aspect_ratio=increase",
             f"crop={zw}:{zh}",
         ]
@@ -478,6 +503,7 @@ class MultiRenderer:
                 audio_input=audio_input,
                 hook_name=hook_name,
                 music_input=music_input,
+                focus=self._clip_focus(clip_path),
             )
             cmd += [
                 "-filter_complex", filter_complex,
