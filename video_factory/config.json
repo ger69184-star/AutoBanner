@@ -52,6 +52,16 @@
     ],
     "work_dir": "work"
   },
+  "ad_insert": {
+    "enabled": false,
+    "ad_video": "",
+    "banner_image": "",
+    "count": 3,
+    "duration_sec": 5.0,
+    "banner_height_ratio": 0.25,
+    "min_gap_sec": 3.0,
+    "positions": "auto"
+  },
   "subtitles": {
     "enabled": true,
     "model": "base",

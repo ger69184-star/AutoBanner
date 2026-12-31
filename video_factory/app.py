@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import threading
 import time
@@ -130,6 +131,45 @@ app = FastAPI(title="AutoBanner", lifespan=lifespan)
 
 
 # ---------------------------------------------------------------- конвейер нарезки
+def _queue_videos(cfg: dict) -> set[Path]:
+    """Все готовые mp4 в очередях всех профилей (для поиска новых после прогона)."""
+    found: set[Path] = set()
+    for prof in cfg.get("profiles", []):
+        qdir = resolve_path(prof.get("queue_dir") or f"queue/{prof.get('id', '')}")
+        if qdir.is_dir():
+            found.update(p for p in qdir.glob("*.mp4") if not p.name.endswith(".ads.mp4"))
+    return found
+
+
+def _apply_ad_insert(before: set[Path], cfg: dict) -> int:
+    """Вставляет рекламу в клипы, созданные этим прогоном. Возвращает число обработанных."""
+    ad_cfg = cfg.get("ad_insert", {}) or {}
+    if not ad_cfg.get("enabled"):
+        return 0
+    ad_video = Path(str(ad_cfg.get("ad_video", "")).strip())
+    banner = Path(str(ad_cfg.get("banner_image", "")).strip())
+    if not ad_video.is_file() or not banner.is_file():
+        logger.warning("Вставка рекламы выключена: не найден ad_video или banner_image в config.json")
+        return 0
+    from core.ad_inserter import insert_ads
+
+    done = 0
+    for clip in sorted(_queue_videos(cfg) - before):
+        tmp = clip.with_name(clip.stem + ".ads.mp4")
+        try:
+            _set_task("pipeline", "running", f"Вставка рекламы: {clip.name}")
+            rep = insert_ads(clip, ad_video, banner, tmp, cfg)
+            if rep.get("inserted", 0) > 0:
+                os.replace(tmp, clip)
+            else:
+                tmp.unlink(missing_ok=True)
+            done += 1
+        except Exception as exc:  # noqa: BLE001 — один клип не должен ломать остальные
+            logger.error("Вставка рекламы в %s не удалась: %s", clip.name, exc)
+            tmp.unlink(missing_ok=True)
+    return done
+
+
 def _run_pipeline(source: str, clean: bool, clip_seconds: int, limit: int, mode: str = "sequential") -> None:
     """Фоновая задача: загрузка → (вырезка рекламы) → выбор моментов → рендер 3 вариантов на клип.
 
@@ -159,6 +199,7 @@ def _run_pipeline(source: str, clean: bool, clip_seconds: int, limit: int, mode:
         total = float(probe_media(current, cfg)["duration"])
         min_len = float(cfg.get("clip", {}).get("min_duration_sec", 45))
         renderer = MultiRenderer(cfg)
+        queue_before = _queue_videos(cfg)
         profiles_count = len(renderer.profiles())
         stamp = datetime.now().strftime("%H%M%S")
 
@@ -207,6 +248,9 @@ def _run_pipeline(source: str, clean: bool, clip_seconds: int, limit: int, mode:
 
         if done == 0:
             raise RuntimeError("Исходник короче минимальной длины клипа — нарезать нечего")
+        ads_done = _apply_ad_insert(queue_before, cfg)
+        if ads_done:
+            logger.info("Реклама вставлена в %d клипов", ads_done)
         _set_task("pipeline", "ok", f"[{label}] Готово: {done} нарезок × {profiles_count} профилей → queue/")
         logger.info("Конвейер завершён: %d клипов", done)
     except Exception as exc:  # noqa: BLE001 — ошибка не должна ронять сервер
