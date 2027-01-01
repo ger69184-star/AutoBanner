@@ -1,0 +1,351 @@
+{
+  "ollama": {
+    "url": "http://localhost:11434/api/generate",
+    "model": "qwen2.5:3b",
+    "enabled": true,
+    "timeout": 15
+  },
+  "ffmpeg": {
+    "binary": "ffmpeg",
+    "ffprobe": "ffprobe",
+    "threads": 4,
+    "preset": "veryfast",
+    "crf": 23,
+    "audio_bitrate": "128k",
+    "use_gpu": true,
+    "gpu_encoder": "h264_nvenc",
+    "gpu_preset": "p4",
+    "gpu_cq": 23
+  },
+  "downloader": {
+    "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+    "sponsorblock_remove": "all",
+    "proxy": null,
+    "socket_timeout": 30,
+    "retries": 3,
+    "work_dir": "work"
+  },
+  "clip": {
+    "duration_sec": 55,
+    "min_duration_sec": 45,
+    "max_duration_sec": 60,
+    "start_sec": 0
+  },
+  "ad_cleaner": {
+    "enabled": true,
+    "ad_volume_threshold_db": 5.0,
+    "min_segment_sec": 10,
+    "max_segment_sec": 45,
+    "window_sec": 1.0,
+    "ocr_frame_interval_sec": 2.0,
+    "min_confidence": 0.35,
+    "padding_sec": 0.4,
+    "loudness_overflow_db": 12.0,
+    "stop_words": [
+      "казино",
+      "ставки",
+      "бонус",
+      "промокод",
+      ".ru",
+      ".com",
+      "t.me"
+    ],
+    "work_dir": "work"
+  },
+  "ad_insert": {
+    "enabled": false,
+    "ad_video": "",
+    "banner_image": "",
+    "count": 3,
+    "duration_sec": 5.0,
+    "banner_height_ratio": 0.25,
+    "min_gap_sec": 3.0,
+    "positions": "auto"
+  },
+  "subtitles": {
+    "enabled": true,
+    "model": "base",
+    "language": "ru",
+    "compute_type": "int8",
+    "words_per_screen": 3,
+    "work_dir": "work"
+  },
+  "render": {
+    "width": 1080,
+    "height": 1920,
+    "top_height": 960,
+    "bottom_height": 960,
+    "fps": 30,
+    "variants": {
+      "acc_1": {
+        "speed": 1.02,
+        "zoom": 1.03,
+        "rotation_deg": 0.0,
+        "eq": {
+          "contrast": 1.03,
+          "saturation": 1.04,
+          "brightness": 0.0
+        }
+      },
+      "acc_2": {
+        "speed": 1.03,
+        "zoom": 1.04,
+        "rotation_deg": 0.6,
+        "eq": {
+          "contrast": 0.98,
+          "saturation": 1.06,
+          "brightness": 0.01
+        }
+      },
+      "acc_3": {
+        "speed": 1.04,
+        "zoom": 1.05,
+        "rotation_deg": -0.8,
+        "eq": {
+          "contrast": 1.05,
+          "saturation": 0.97,
+          "brightness": -0.01
+        }
+      }
+    },
+    "smart_crop": true
+  },
+  "captions_fallback": {
+    "titles": [
+      "Он не ожидал, что будет так... | часть {n}",
+      "Вот момент, после которого всё пошло не так",
+      "Смотри до конца — финал неожиданный",
+      "Никто не поверил, когда это случилось",
+      "Один кадр, и всё становится понятно...",
+      "Попал в самый нелепый момент || {n}",
+      "Что было дальше — лучше не показывать...",
+      "Вопрос, который никто не задал | {n}"
+    ],
+    "hashtags": [
+      "#шортс",
+      "#видео",
+      "#момент",
+      "#короткометражка",
+      "#троллинг",
+      "#рекомендую",
+      "#финал",
+      "#неожиданно"
+    ]
+  },
+  "schedule_windows": {
+    "morning": "08:00-10:00",
+    "day": "13:00-15:00",
+    "evening": "19:00-22:00"
+  },
+  "schedule": {
+    "windows": {
+      "morning": "08:00-10:00",
+      "day": "13:00-15:00",
+      "evening": "19:00-22:00"
+    },
+    "timezone": "Europe/Moscow",
+    "daily_plan_time": "00:05"
+  },
+  "posting": {
+    "headless": false,
+    "human_delay_min": 1.0,
+    "human_delay_max": 4.0,
+    "page_timeout_ms": 30000,
+    "upload_timeout_sec": 300,
+    "login_wait_sec": 600,
+    "tiktok_url": "https://www.tiktok.com",
+    "save_debug_screenshots": false
+  },
+  "proxy_guard": {
+    "enabled": true,
+    "timeout_ms": 10000,
+    "check_url": "https://api.ipify.org?format=json",
+    "geo_url": "http://ip-api.com/json/{ip}?fields=status,countryCode,query",
+    "block_countries": [
+      "RU"
+    ]
+  },
+  "vk": {
+    "api_base": "https://api.vk.com/method",
+    "api_version": "5.199",
+    "timeout": 120
+  },
+  "rutube": {
+    "api_base": "https://rutube.ru",
+    "create_path": "/api/video/",
+    "public_base_url": "",
+    "timeout": 300
+  },
+  "profiles": [
+    {
+      "id": "acc_1",
+      "name": "Аккаунт 1",
+      "enabled": true,
+      "proxy": "socks5://127.0.0.1:10808",
+      "banner": "streamer.png",
+      "background_dir": "assets/backgrounds/acc_1",
+      "queue_dir": "queue/acc_1",
+      "session_file": "sessions/acc_1.json",
+      "platforms": [
+        "tiktok",
+        "vk",
+        "rutube"
+      ],
+      "subtitle": {
+        "font": "Arial",
+        "font_size": 86,
+        "primary_color": "#FFFFFF",
+        "highlight_color": "#FFD000",
+        "outline": 4,
+        "outline_color": "#000000",
+        "shadow": 2,
+        "margin_v": 1020,
+        "uppercase": false
+      },
+      "vk": {
+        "access_token": "",
+        "group_id": null
+      },
+      "rutube": {
+        "access_token": "",
+        "channel_id": ""
+      },
+      "posting_windows": {
+        "morning": "08:00-10:00",
+        "day": "13:00-15:00",
+        "evening": "19:00-22:00"
+      },
+      "auto_comment": [
+        "Название фильма и продолжение уже в профиле 👇",
+        "Кто угадал фильм? Ответ в шапке канала 🎬"
+      ]
+    },
+    {
+      "id": "acc_2",
+      "name": "Аккаунт 2",
+      "enabled": true,
+      "proxy": "socks5://127.0.0.1:10808",
+      "banner": "rubup.png",
+      "background_dir": "assets/backgrounds/acc_2",
+      "queue_dir": "queue/acc_2",
+      "session_file": "sessions/acc_2.json",
+      "platforms": [
+        "tiktok",
+        "vk",
+        "rutube"
+      ],
+      "subtitle": {
+        "font": "Arial Black",
+        "font_size": 80,
+        "primary_color": "#FFFFFF",
+        "highlight_color": "#00E5FF",
+        "outline": 6,
+        "outline_color": "#000000",
+        "shadow": 0,
+        "margin_v": 1050,
+        "uppercase": true
+      },
+      "vk": {
+        "access_token": "",
+        "group_id": null
+      },
+      "rutube": {
+        "access_token": "",
+        "channel_id": ""
+      },
+      "posting_windows": {
+        "morning": "08:00-10:00",
+        "day": "13:00-15:00",
+        "evening": "19:00-22:00"
+      },
+      "auto_comment": [
+        "Название фильма и продолжение уже в профиле 👇",
+        "Кто угадал фильм? Ответ в шапке канала 🎬"
+      ]
+    },
+    {
+      "id": "acc_3",
+      "name": "Аккаунт 3",
+      "enabled": true,
+      "proxy": "socks5://127.0.0.1:10808",
+      "banner": "tg.png",
+      "background_dir": "assets/backgrounds/acc_3",
+      "queue_dir": "queue/acc_3",
+      "session_file": "sessions/acc_3.json",
+      "platforms": [
+        "tiktok",
+        "vk",
+        "rutube"
+      ],
+      "subtitle": {
+        "font": "Arial",
+        "font_size": 88,
+        "primary_color": "#F5F5F5",
+        "highlight_color": "#FF5252",
+        "outline": 5,
+        "outline_color": "#000000",
+        "shadow": 3,
+        "margin_v": 1000,
+        "uppercase": false
+      },
+      "vk": {
+        "access_token": "",
+        "group_id": null
+      },
+      "rutube": {
+        "access_token": "",
+        "channel_id": ""
+      },
+      "posting_windows": {
+        "morning": "08:00-10:00",
+        "day": "13:00-15:00",
+        "evening": "19:00-22:00"
+      },
+      "auto_comment": [
+        "Название фильма и продолжение уже в профиле 👇",
+        "Кто угадал фильм? Ответ в шапке канала 🎬"
+      ]
+    }
+  ],
+  "smart_cutter": {
+    "min_sec": 45,
+    "max_sec": 60,
+    "min_pause_sec": 0.35,
+    "pause_search_sec": 4.0
+  },
+  "hook": {
+    "enabled": true,
+    "duration_sec": 3.5,
+    "max_words": 6,
+    "font": "Arial",
+    "font_size": 78,
+    "text_color": "#FFFFFF",
+    "box_color": "#E10600",
+    "margin_v": 110,
+    "box_padding": 18,
+    "fallback": [
+      "ОНА НЕ ЗНАЛА, КТО ЗА ДВЕРЬЮ",
+      "ЭТО ЗАШЛО СЛИШКОМ ДАЛЕКО",
+      "ОН СКАЗАЛ ТО, ЧЕГО НЕЛЬЗЯ",
+      "НИКТО НЕ ОЖИДАЛ ЭТОГО ФИНАЛА",
+      "СМОТРИ ДО КОНЦА",
+      "ВОТ ПОЧЕМУ ЕГО ВЫГНАЛИ"
+    ]
+  },
+  "audio": {
+    "loudnorm": true,
+    "loudnorm_I": -16,
+    "loudnorm_TP": -1.5,
+    "loudnorm_LRA": 11,
+    "music_enabled": true,
+    "music_dir": "assets/music",
+    "music_volume": 0.08
+  },
+  "upload": {
+    "max_mb": 4096
+  },
+  "housekeeping": {
+    "enabled": true,
+    "uploads_keep_days": 7
+  }
+}

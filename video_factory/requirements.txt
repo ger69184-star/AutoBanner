@@ -1,0 +1,13 @@
+fastapi>=0.110
+uvicorn[standard]>=0.27
+python-multipart>=0.0.9
+yt-dlp>=2024.1
+faster-whisper>=1.0
+easyocr>=1.7
+numpy>=1.24
+playwright>=1.42
+APScheduler>=3.10
+requests>=2.31
+tqdm>=4.66
+Pillow>=10.0
+opencv-python-headless>=4.8,<5

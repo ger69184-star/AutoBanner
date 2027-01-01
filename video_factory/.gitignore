@@ -1,0 +1,11 @@
+work/
+queue/acc_*/[!.]*
+uploaded/acc_*/[!.]*
+sessions/*.json
+!**/.gitkeep
+__pycache__/
+*.py[cod]
+.venv/
+*.log
+stats.json
+stats.tmp
