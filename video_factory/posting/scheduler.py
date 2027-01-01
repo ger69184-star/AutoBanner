@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import random
 import shutil
 import threading
@@ -226,10 +227,8 @@ class PostScheduler:
     def _remove_profile_jobs(self, profile_id: str) -> None:
         for job in self.scheduler.get_jobs():
             if job.id.startswith(f"post_{profile_id}_"):
-                try:
+                with contextlib.suppress(JobLookupError):
                     self.scheduler.remove_job(job.id)
-                except JobLookupError:
-                    pass
 
     def _active_profiles(self) -> list[dict[str, Any]]:
         return [p for p in self.config.get("profiles", []) if p.get("enabled", True)]

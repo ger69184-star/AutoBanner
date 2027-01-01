@@ -180,7 +180,7 @@ def _get_reader(config: dict[str, Any]) -> Any:
     """Ленивая инициализация easyocr (ru, en) один раз на процесс."""
     global _OCR_READER, _OCR_LANGS
     langs = ("ru", "en")
-    if _OCR_READER is None or _OCR_LANGS != langs:
+    if _OCR_READER is None or langs != _OCR_LANGS:
         try:
             import easyocr
         except ImportError as exc:

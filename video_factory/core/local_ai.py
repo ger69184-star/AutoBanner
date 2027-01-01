@@ -183,7 +183,7 @@ def _fallback_captions(config: dict[str, Any] | None, count: int) -> list[dict[s
             chosen.append(f"{random.choice(titles).format(n=len(chosen) + 1)} #{len(chosen) + 1}")
 
     result: list[dict[str, Any]] = []
-    for i, title in enumerate(chosen[:count]):
+    for title in chosen[:count]:
         tags = random.sample(hashtags_pool, k=min(4, len(hashtags_pool)))
         tags = [t if t.startswith("#") else f"#{t}" for t in tags]
         result.append({"title": title, "hashtags": tags, "source": "fallback"})

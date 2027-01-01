@@ -63,3 +63,26 @@
 - Расширение до I-кадров съедает до одного GOP сюжета (на тесте 7 сек при GOP 4 сек). Для файлов с длинным GOP потеря больше.
 - Точная вырезка без перекодирования невозможна; если нужна без потерь, понадобится перекодирование границы (нарушает правило `-c copy`), это решение за владельцем.
 - OCR (easyocr) и Whisper в песочнице не проверены на реальных кадрах.
+
+## Аудит 3.0 (после пунктов 1–3)
+
+Охват: `posting/proxy_guard.py`, `posting/tiktok_uploader.py`, `posting/social_api.py`, `posting/scheduler.py`, `core/face_crop.py`, `core/multi_renderer.py`, `core/ad_inserter.py`, `app.py`.
+
+| # | Где | Проблема | Исправление |
+|---|-----|----------|-------------|
+| 1 | `posting/proxy_guard.py _local_ip` | Неудачное определение домашнего IP кэшировалось как `None`: сверка с домашним IP отключалась до перезапуска | Кэшируется только успешный результат |
+| 2 | `posting/proxy_guard.py _local_ip` | Ловились только `requests.RequestException`: другой сбой сети ронял публикацию | Вспомогательный запрос: любой сбой → «IP неизвестен», публикация не падает |
+| 3 | `posting/tiktok_uploader.py _open_browser` | Если Chromium не стартовал (например, неверный прокси), драйвер Playwright оставался запущенным | `pw.stop()` при ошибке запуска |
+| 4 | `posting/scheduler.py` | `try/except/pass` вокруг `remove_job` | `contextlib.suppress` |
+| 5 | `app.py` `/api/stats` | `HTTPException` без цепочки исключений | `raise ... from exc` |
+| 6 | `core/local_ai.py` | Неиспользуемая переменная цикла | `for title in ...` |
+| 7 | `core/speech.py` | `zip` без `strict=` | `strict=False` явно (Python 3.10+) |
+| 8 | `core/ad_cleaner.py` | Yoda-сравнение в проверке кэша OCR | Порядок сравнения исправлен |
+
+**Проверено и признано корректным:** `finance` — запись под блокировкой (`_LOCK`), запись атомарная через `.tmp`; `_move_to_uploaded` не перезаписывает файлы; FFmpeg только через `subprocess`; `shell=True` не используется.
+
+**Осознанно оставлено:** `B008` в `app.py` (`File(...)` в сигнатуре) — стандартный приём FastAPI.
+
+**Тесты:** `tests/` — 15 офлайн-тестов (`python -m unittest discover -s tests -t . -v`), все проходят. Сценарии защиты IP дополнительно проверены `/tmp/vft/t_guard.py`.
+
+**Не проверено вживую:** TikTok (комментарии, прокси), VK `createComment` на боевом токене, NVENC, Windows.

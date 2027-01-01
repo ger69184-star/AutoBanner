@@ -62,7 +62,7 @@ def get_transcript_words(source: str | Path, config: dict[str, Any] | None = Non
 def find_pauses(words: list[dict[str, Any]], min_pause_sec: float = 0.35) -> list[float]:
     """Середины пауз между словами (безопасные точки разреза)."""
     mids: list[float] = []
-    for prev, nxt in zip(words, words[1:]):
+    for prev, nxt in zip(words, words[1:], strict=False):
         gap = float(nxt["start"]) - float(prev["end"])
         if gap >= min_pause_sec:
             mids.append((float(prev["end"]) + float(nxt["start"])) / 2)

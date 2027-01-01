@@ -429,7 +429,7 @@ def add_stats_entry(req: StatsEntryRequest) -> dict[str, Any]:
     try:
         return finance.add_entry(req.text, load_config())
     except ValueError as exc:
-        raise HTTPException(400, str(exc))
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.delete("/api/stats/{entry_id}")

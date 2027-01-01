@@ -126,14 +126,19 @@ def _open_browser(
     from playwright.sync_api import sync_playwright
 
     pw = sync_playwright().start()
-    proxy = _proxy_config(profile)
-    launch_kwargs: dict[str, Any] = {
-        "headless": headless,
-        "args": ["--disable-blink-features=AutomationControlled", "--window-size=1920,1080"],
-    }
-    if proxy:
-        launch_kwargs["proxy"] = proxy
-    browser = pw.chromium.launch(**launch_kwargs)
+    try:
+        proxy = _proxy_config(profile)
+        launch_kwargs: dict[str, Any] = {
+            "headless": headless,
+            "args": ["--disable-blink-features=AutomationControlled", "--window-size=1920,1080"],
+        }
+        if proxy:
+            launch_kwargs["proxy"] = proxy
+        browser = pw.chromium.launch(**launch_kwargs)
+    except Exception:
+        # Не оставляем запущенный драйвер Playwright, если браузер не стартовал (например, неверный прокси).
+        pw.stop()
+        raise
     context_kwargs: dict[str, Any] = {
         "viewport": {"width": 1920, "height": 1080},
         "user_agent": USER_AGENTS[sum(ord(c) for c in str(profile.get("id", ""))) % len(USER_AGENTS)],

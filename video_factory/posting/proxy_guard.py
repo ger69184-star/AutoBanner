@@ -60,11 +60,12 @@ def _local_ip(check_url: str, timeout_ms: int) -> str | None:
         resp = session.get(check_url, timeout=timeout_ms / 1000)
         if resp.ok:
             ip = str(resp.json().get("ip") or "") or None
-    except (requests.RequestException, ValueError) as exc:
+    except Exception as exc:  # noqa: BLE001 — вспомогательный запрос: сбой не должен ронять публикацию
         logger.warning("Не удалось узнать локальный IP без прокси: %s", exc)
     finally:
         session.close()
-    _local_ip_cache[check_url] = ip
+    if ip:  # неудачу не кэшируем: иначе сверка с домашним IP отключится до перезапуска
+        _local_ip_cache[check_url] = ip
     return ip
 
 
